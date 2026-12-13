@@ -25,7 +25,7 @@
 </p>
 <br><br>
 
-**Jump to** &nbsp; [Tide chart](#tides) · [First run](#first-run) · [No tide?](#waters) · [Commands](#commands) · [Coastal builds and removal](#building) · [Build and test](#build-and-test)
+**Jump to** &nbsp; [Tide chart](#tides) · [First run](#first-run) · [No tide?](#waters) · [Commands](#commands) · [Coastal builds and removal](#building) · [Build and test](#build-and-test) · [Changelog](CHANGELOG.md)
 
 <br>
 

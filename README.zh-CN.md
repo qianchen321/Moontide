@@ -25,7 +25,7 @@
 </p>
 <br><br>
 
-**快速导航**　[月相与潮线](#tides) · [安装与初次观潮](#first-run) · [海边没涨潮](#waters) · [命令](#commands) · [沿岸建造与卸载](#building) · [构建与测试](#build-and-test)
+**快速导航**　[月相与潮线](#tides) · [安装与初次观潮](#first-run) · [海边没涨潮](#waters) · [命令](#commands) · [沿岸建造与卸载](#building) · [构建与测试](#build-and-test) · [更新日志](CHANGELOG.md)
 
 <br>
 
