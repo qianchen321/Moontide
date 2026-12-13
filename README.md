@@ -33,15 +33,17 @@
 
 ## How far up the beach does the tide reach?
 
-**At low tide, count eight blocks inland, starting with the first dry block of sand.** At a quarter moon, that eighth block stays dry even at high tide. At a full or new moon, the water covers it and reaches seven blocks farther.
+In automatic mode, **the tide rises most at full and new moons and least at first and last quarter moons.**
 
-| Moon phase | Peak level in automatic mode | Maximum reach inland |
+On a flat beach at sea level with water on just one side, count inland from the low-tide waterline. The first dry block of sand is block 1.
+
+| Moon phase | How far the water reaches | Peak water level |
 | --- | ---: | ---: |
-| Full or new moon (spring tide) | 16 | 15 blocks |
-| Crescent or gibbous (waxing or waning) | 12 | 11 blocks |
-| First or last quarter (neap tide) | 8 | 7 blocks |
+| Full or new moon (spring tide) | 15 blocks | 16 |
+| First or last quarter (neap tide) | 7 blocks | 8 |
+| All other phases | 11 blocks | 12 |
 
-These distances assume a flat, open beach at sea level with water on one side. Level 0 is the original waterline. Level 16 is one block higher. Open water shares a single target level. Once the tide crosses land, it loses one level for each block along the shortest open path.
+**Levels tell you how high the water rises. Blocks tell you how far it reaches inland.** The water gets one level shallower with each block it travels up the beach. At level 16, a thin layer of water covers the 15th block. The 16th stays dry.
 
 Each day, low tide comes at ticks **0 and 12,000** and high tide at **6,000 and 18,000**. The moon phase changes at low tide. Rejoining a world preserves the cycle. Sleeping or using `/time` recalculates the target immediately, and the visible water catches up one step at a time.
 
