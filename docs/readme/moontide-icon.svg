@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="52" height="52" viewBox="0 0 26 26" role="img" aria-labelledby="title">
+  <title id="title">MoonTide · 月汐</title>
+  <rect x=".5" y=".5" width="25" height="25" rx="5" fill="#122947"/>
+  <path fill="#fff0bc" d="M11 3h4v1h2v2h2v2h1v4h-1v2H7v-2H6V8h1V6h2V4h2z"/>
+  <path fill="#ffcd88" d="M7 11h2v1h5v-1h3V9h1V6h1v2h1v4h-1v2H7z"/>
+  <path fill="#a7e9ff" d="M4 5h1v1H4zM21 7h1v1h-1zM3 10h1v1H3z"/>
+  <path fill="#122947" d="M4 12h5v1h4v1h4v-1h4v5H4z"/>
+  <path fill="#66e1da" d="M2 14h3v-1h3v1h4v1h5v-1h4v-1h3v2h-3v1h-4v1h-5v-1H8v-1H5v1H2z"/>
+  <path fill="#3398cb" d="M3 18h4v-1h4v1h5v1h4v-1h3v2h-4v1h-4v-1h-5v-1H7v1H3zM8 22h4v1H8z"/>
+  <path fill="#fff0bc" d="M11 15h6v1h-6zM10 18h4v1h-4zM13 21h3v1h-3z"/>
+</svg>

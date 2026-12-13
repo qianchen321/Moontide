@@ -4,6 +4,10 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/README.zh-CN.md
+!/docs/
+!/docs/readme/
+!/docs/readme/moontide-icon.svg
 !/settings.gradle
 !/build.gradle
 !/gradle.properties
