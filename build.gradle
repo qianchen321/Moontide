@@ -24,6 +24,10 @@ java {
     withSourcesJar()
 }
 
+['jar', 'sourcesJar'].each { taskName ->
+    tasks.named(taskName) { from('LICENSE') }
+}
+
 // Separate headless integration-test mod: not shipped in MoonTide's jar.
 sourceSets {
     gametest {

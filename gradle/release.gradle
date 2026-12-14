@@ -7,7 +7,6 @@ apply plugin: com.modrinth.minotaur.Minotaur
 def releaseVersion = project.version.toString()
 def tag = "${releaseVersion}-fabric"
 def repo = 'https://github.com/qianchen321/Moontide'
-def slug = 'moontide'
 def releaseDir = layout.buildDirectory.dir('release').get().asFile
 def publishJar = new File(releaseDir, "moontide-${releaseVersion}.jar")
 
@@ -50,7 +49,7 @@ tasks.register('prepareRelease') {
 }
 
 modrinth {
-    projectId = System.getenv('MODRINTH_PROJECT_ID') ?: slug
+    projectId = System.getenv('MODRINTH_PROJECT_ID') ?: 'zCjSrgSM'
     versionNumber = releaseVersion
     versionName = "MoonTide ${releaseVersion} (Fabric ${project.minecraft_version})"
     versionType = 'release'

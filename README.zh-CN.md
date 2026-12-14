@@ -139,4 +139,6 @@
 
 [反馈问题](https://github.com/qianchen321/Moontide/issues/new)时，请附上游戏与模组版本、单人或联机环境、复现步骤和 `/moontide status` 的结果。有权限时也请附上 `/moontide stats` 的输出。
 
-[模组元数据](src/main/resources/fabric.mod.json)中的许可标记为 `All-Rights-Reserved`。
+## 许可声明
+
+**保留所有权利（All Rights Reserved）。** 月汐的源码公开可查，但未采用开源许可证。详见 [LICENSE](LICENSE)。

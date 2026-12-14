@@ -139,4 +139,6 @@ Set `MOONTIDE_LARGE_TEST=true` before running `runTideTest` to expand the [singl
 
 When [reporting an issue](https://github.com/qianchen321/Moontide/issues/new), include your game and mod versions, whether you play solo or on a server, steps to reproduce and the output of `/moontide status`. Include `/moontide stats` if available.
 
-The [mod metadata](src/main/resources/fabric.mod.json) lists the license as `All-Rights-Reserved`.
+## License
+
+**All rights reserved.** MoonTide’s source code is public, but it is not open source. See [LICENSE](LICENSE) for details.
