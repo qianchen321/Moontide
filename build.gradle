@@ -50,3 +50,8 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     options.release = 21
 }
+
+// Normal builds and IDE sync stay independent of the publishing plugin.
+if (providers.gradleProperty('release').isPresent()) {
+    apply from: 'gradle/release.gradle'
+}

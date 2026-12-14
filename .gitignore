@@ -6,6 +6,9 @@
 !/README.md
 !/README.zh-CN.md
 !/CHANGELOG.md
+!/.github/
+!/.github/workflows/
+!/.github/workflows/release.yml
 !/docs/
 !/docs/readme/
 !/docs/readme/moontide-icon.svg
@@ -15,6 +18,7 @@
 !/gradlew
 !/gradlew.bat
 !/gradle/
+!/gradle/release.gradle
 !/gradle/wrapper/
 !/gradle/wrapper/gradle-wrapper.jar
 !/gradle/wrapper/gradle-wrapper.properties

@@ -1,0 +1,77 @@
+name: Release MoonTide
+
+on:
+  push:
+    tags: ['[0-9]*.[0-9]*.[0-9]*-fabric']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Leave blank for a preview. Enter the exact version (e.g. 0.1.0) to publish.'
+        type: string
+        required: false
+
+concurrency:
+  group: moontide-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Check version and release tag
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          tag="$version-fabric"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$GITHUB_REF_NAME" == "$tag" ]] || { echo "Expected tag $tag"; exit 1; }
+          elif [[ -n "$REQUESTED_VERSION" && "$REQUESTED_VERSION" != "$version" ]]; then
+            echo "Expected version $version"; exit 1
+          fi
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+          echo "JAR=moontide-$version.jar" >> "$GITHUB_ENV"
+
+      - name: Build, run GameTests and prepare release notes
+        run: |
+          ./gradlew --no-daemon --console=plain -Prelease build runTideTest prepareRelease
+          test -s "build/release/$JAR"
+          cat build/release/notes.md build/release/modrinth.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create GitHub Release or reuse its original JAR
+        if: github.event_name == 'push' || inputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$RELEASE_TAG" --json tagName > /dev/null; then
+            gh release download "$RELEASE_TAG" --pattern "$JAR" --dir "$RUNNER_TEMP"
+            # Reject an unrelated or incorrectly versioned asset before publishing.
+            unzip -p "$RUNNER_TEMP/$JAR" fabric.mod.json | jq -e --arg v "${RELEASE_TAG%-fabric}" '.id == "moontide" and .version == $v'
+            mv "$RUNNER_TEMP/$JAR" "build/release/$JAR"
+          else
+            gh release create "$RELEASE_TAG" "build/release/$JAR" --target "$GITHUB_SHA" \
+              --title "MoonTide v$RELEASE_TAG" --notes-file build/release/notes.md
+          fi
+
+      - name: Sync Modrinth description and upload the release
+        if: github.event_name == 'push' || inputs.version != ''
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          MODRINTH_PROJECT_ID: ${{ vars.MODRINTH_PROJECT_ID }}
+        run: ./gradlew --no-daemon --console=plain -Prelease modrinth

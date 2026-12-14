@@ -1,0 +1,75 @@
+buildscript {
+    repositories { gradlePluginPortal() }
+    dependencies { classpath 'com.modrinth.minotaur:Minotaur:2.10.0' }
+}
+apply plugin: com.modrinth.minotaur.Minotaur
+
+def releaseVersion = project.version.toString()
+def tag = "${releaseVersion}-fabric"
+def repo = 'https://github.com/qianchen321/Moontide'
+def slug = 'moontide'
+def releaseDir = layout.buildDirectory.dir('release').get().asFile
+def publishJar = new File(releaseDir, "moontide-${releaseVersion}.jar")
+
+// Read only this version's entry, not the entire release history.
+def entries = file('CHANGELOG.md').getText('UTF-8').split('(?m)^## ')
+def matches = entries.findAll { it.startsWith("${releaseVersion} · ") }
+if (matches.size() != 1 || !matches.first().contains('\n- ')) {
+    throw new GradleException("Expected one non-empty CHANGELOG.md entry for ${releaseVersion}")
+}
+def notes = matches.first().split('\n', 2)[1].trim()
+
+// Reuse the player guide without GitHub navigation or developer instructions.
+def readme = file('README.md').getText('UTF-8').replace('\r\n', '\n')
+def intro = readme.readLines().find { it.trim().startsWith('MoonTide is ') }
+def start = readme.indexOf('<a id="tides">')
+def end = readme.indexOf('<details>', start)
+if (!intro || start < 0 || end < 0) throw new GradleException('Missing README intro or player guide boundaries')
+def guide = readme.substring(start, end)
+        .replaceAll(/(?m)^<a id="[^"]+"><\/a>\n/, '')
+        .replaceAll(/(?m)^2\. \[Build MoonTide from source\].*$/, '2. Download MoonTide from the Versions tab. Place both the MoonTide and Fabric API JARs in the `mods` folder on the server and every client.')
+        .trim()
+if (guide.contains('](#build-and-test)') || !guide.contains('Versions tab')) {
+    throw new GradleException('Check the Modrinth installation instructions before publishing')
+}
+def body = """${intro.trim()}
+
+[简体中文](${repo}/blob/main/README.zh-CN.md) · [Source](${repo}) · [Report an issue](${repo}/issues)
+
+${guide}"""
+
+tasks.register('prepareRelease') {
+    dependsOn tasks.named('remapJar')
+    doLast {
+        releaseDir.mkdirs()
+        new File(releaseDir, 'notes.md').setText(notes + '\n', 'UTF-8')
+        new File(releaseDir, 'modrinth.md').setText(body + '\n', 'UTF-8')
+        def jar = tasks.named('remapJar').get().archiveFile.get().asFile
+        java.nio.file.Files.copy(jar.toPath(), publishJar.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+}
+
+modrinth {
+    projectId = System.getenv('MODRINTH_PROJECT_ID') ?: slug
+    versionNumber = releaseVersion
+    versionName = "MoonTide ${releaseVersion} (Fabric ${project.minecraft_version})"
+    versionType = 'release'
+    uploadFile = publishJar
+    gameVersions = [project.minecraft_version]
+    loaders = ['fabric']
+    dependencies { required.project 'fabric-api' }
+    changelog = notes
+    syncBodyFrom = body
+}
+
+// Only the final CI step can write to Modrinth. A preview never invokes either task.
+['modrinth', 'modrinthSyncBody'].each { taskName ->
+    tasks.named(taskName) {
+        doFirst {
+            if (System.getenv('RELEASE_TAG') != tag || !System.getenv('MODRINTH_TOKEN') || !publishJar.isFile()) {
+                throw new GradleException('Expected a confirmed release tag, token and prepared JAR')
+            }
+        }
+    }
+}
+tasks.named('modrinth') { dependsOn tasks.named('modrinthSyncBody') }
