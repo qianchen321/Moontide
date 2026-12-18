@@ -2,6 +2,8 @@ package dev.moontide;
 
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
+import net.minecraft.fluid.Fluids;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
@@ -33,17 +35,31 @@ public final class TideScheduler {
     private static final int WINDOW = 32, VIEWERS_PER_TICK = 4;
     private long windowCursor;
     private SurfaceSurvey survey;
+    private final TideFalls falls = new TideFalls();
+    private final TideRunoff runoff = new TideRunoff(falls);
+    boolean managedWater(BlockPos p) { return falls.managed(p); }
+    public boolean derivedSource(ServerWorld w, BlockPos p) { return applies(w) && falls.derived(p); }
+    public boolean cleaning(ServerWorld w) { return TideMode.of(w).mode() == TideMode.Mode.LOW; }
+    public boolean generatedSource(ServerWorld w, BlockPos p, java.util.function.BooleanSupplier write) {
+        return falls.place(w,p,write);
+    }
+    public boolean feedsFall(ServerWorld w, BlockPos p) { return applies(w) && falls.supplies(p); }
 
     private void syncSurvey(ServerWorld w) {
-        boolean strict = TideMode.of(w).largeOnly();
+        falls.prepare(w);
+        var mode = TideMode.of(w);
+        boolean strict = mode.largeOnly();
         if (strict == (survey != null)) return;
         survey = strict ? new SurfaceSurvey() : null;
         jobs.values().forEach(this::invalidate);
     }
-    private void areaChanged(ChunkPos cp) {
-        for (int z=-1; z<=1; z++) for (int x=-1; x<=1; x++) {
-            Job j=jobs.get(new ChunkPos(cp.x+x,cp.z+z));
-            if (j!=null && j.mask!=null) invalidate(j);
+    private void areaChanged(ChunkPos cp) { invalidateNearby(cp, false); }
+    private void invalidateNearby(ChunkPos cp, boolean missingOnly) {
+        int r = 1;
+        for (int z=-r; z<=r; z++) for (int x=-r; x<=r; x++) {
+            Job j = jobs.get(new ChunkPos(cp.x+x,cp.z+z));
+            if (j == null || j.mask == null || (missingOnly && !j.mask.missingNeighbor)) continue;
+            invalidate(j);
         }
     }
 
@@ -67,8 +83,8 @@ public final class TideScheduler {
 
     private static final class Job {
         final ChunkPos pos;
-        CoastMask mask;
-        int settled = -1, goal = -1, cursor, completedRound = -1;
+        CoastMask mask, previous;
+        int settled = -1, goal = -1, cursor, completedRound = -1, invalidatedRound = -1;
         boolean sent, ebb, more;
         Job(ChunkPos pos) { this.pos = pos; }
     }
@@ -76,7 +92,7 @@ public final class TideScheduler {
 
     void reset() {
         survey = null; jobs.clear(); due.clear(); motion.clear(); lastTarget = -1; budgetTick = Integer.MIN_VALUE; writing = false;
-        wave.clear(); phase = -1; direction = round = 0;
+        wave.clear(); phase = -1; direction = round = 0; runoff.reset(); falls.reset();
         windowCursor = lastTickMicros = 0; writeLimit = LIVE_WRITES;
     }
     private static boolean applies(ServerWorld w) {
@@ -91,54 +107,91 @@ public final class TideScheduler {
         }
     }
     private Job job(ChunkPos pos) {
-        return jobs.computeIfAbsent(pos, cp -> { Job j = new Job(cp); if (survey != null) survey.dirty(); due.add(j); return j; });
+        return jobs.computeIfAbsent(pos, cp -> { Job j = new Job(cp); runoff.track(cp); falls.track(cp); if (survey != null) survey.dirty(); due.add(j); return j; });
     }
     private void invalidate(Job j) {
+        // A terrain edit invalidates the path, not an unfinished chunk's turn in
+        // this wave. Skip only if a rebuilt mask is invalidated again in the same
+        // round, so a constantly changing roof cannot stall the whole ocean.
+        if (j.mask != null && wave.contains(j)) {
+            if (j.invalidatedRound == round) wave.remove(j);
+            j.invalidatedRound = round;
+        }
+        if (j.mask != null) j.previous = j.mask;
         j.mask = null; j.settled = -1; j.cursor = 0; j.more = false; due.add(j);
-        // A changing roof or unloading neighbour cannot hold the entire ocean hostage.
-        wave.remove(j);
     }
     void loaded(ServerWorld w, WorldChunk c) {
         if (!applies(w)) return;
         // Do not query the loading chunk or mutate the world in the load event.
         ChunkPos cp = c.getPos();
-        for (int z = -1; z <= 1; z++) for (int x = -1; x <= 1; x++) {
-            Job j = jobs.get(new ChunkPos(cp.x + x, cp.z + z));
-            if (j != null && j.mask != null && j.mask.missingNeighbor) invalidate(j);
-        }
+        runoff.loaded(cp);
+        invalidateNearby(cp, true);
         int range = w.getServer().getPlayerManager().getViewDistance() + 2;
         for (var p : w.getPlayers()) if (cp.getChebyshevDistance(p.getChunkPos()) <= range) { job(cp); break; }
     }
     void unloaded(ServerWorld w, WorldChunk c) {
         if (!applies(w)) return;
+        runoff.unloaded(c.getPos()); falls.unload(c.getPos());
         var j = jobs.remove(c.getPos());
         if (j == null) return;
+        var old = j.mask != null ? j.mask : j.previous;
+        if (old != null) runoff.forgetFeeds(j.pos,old.mouths);
         due.remove(j); wave.remove(j);
         if (survey != null) survey.forget(c.getPos());
     }
     public void terrainChanged(ServerWorld w, BlockPos p, BlockState old, BlockState state) {
-        if (jobs.isEmpty() || !applies(w) || p.getY() < w.getSeaLevel() - 1) return;
+        if (!applies(w) || old == state) return;
+        boolean wasManaged = old.isOf(Blocks.WATER) && falls.managed(p);
+        falls.changed(w,p,old,state);
+        if (jobs.isEmpty()) return;
         if (writing && (state.isOf(TideWater.BLOCK) || (old.isOf(TideWater.BLOCK) && state.isAir()))) return;
+        if (p.getY() < w.getSeaLevel()) {
+            if (state.getFluidState().isOf(Fluids.FLOWING_WATER)) runoff.wet(p);
+            if (!writing && wasManaged && state.isAir() && lastTarget > 0 && p.getY() == w.getSeaLevel()-1) {
+                // A bucket can remove the only inlet. Recheck the local supply,
+                // not the connected-ocean survey, and only while tide is present.
+                var j = jobs.get(new ChunkPos(p));
+                if (j != null && j.mask != null && j.mask.mouths.get((p.getZ()&15)*16+(p.getX()&15))) invalidate(j);
+            }
+            // Flowing water and our own pools are not changes to the beach terrain.
+            if ((wasManaged || CoastMask.openDrop(old)) && (CoastMask.openDrop(state) || falls.managed(p))) return;
+        }
+        runoff.changed(p);
+        if (p.getY() < w.getSeaLevel()-4) return;
+        if (p.getY() < w.getSeaLevel()-1 && old.getBlock() == state.getBlock()) return;
         if (p.getY() > w.getSeaLevel() && old.isAir() == state.isAir()) return;
         // Property changes (power, crop age, etc.) usually do not alter the open water footprint.
         // They must not trigger an area survey of every loaded chunk.
-        if (survey != null && (p.getY() == w.getSeaLevel()-1
+        if (survey != null && p.getY() >= w.getSeaLevel()-1 && (p.getY() == w.getSeaLevel()-1
                 ? SurfaceSurvey.isSurface(old) != SurfaceSurvey.isSurface(state)
                 : (old.isAir() || old.isOf(TideWater.BLOCK)) != (state.isAir() || state.isOf(TideWater.BLOCK)))) {
             survey.invalidate(new ChunkPos(p));
         }
         if (old.getBlock() == state.getBlock() && old.getFluidState() == state.getFluidState()
                 && old.getBlock() instanceof net.minecraft.block.RedstoneWireBlock) return;
-        int r = TideWater.REACH;
+        int r = CoastMask.R;
         for (int cz = (p.getZ()-r)>>4; cz <= (p.getZ()+r)>>4; cz++) for (int cx = (p.getX()-r)>>4; cx <= (p.getX()+r)>>4; cx++) {
             Job j = jobs.get(new ChunkPos(cx, cz));
-            if (j != null) invalidate(j);
+            if (j == null || j.mask == null) continue;
+            if (p.getY() >= w.getSeaLevel()-1 || !j.mask.mouths.isEmpty()) invalidate(j);
         }
     }
     private boolean mask(ServerWorld w, WorldChunk c, Job j) {
         if (j.mask != null) return true;
         if (masks >= maskLimit) return false;
-        masks++; j.mask = CoastMask.build(w, c, survey); return true;
+        masks++; j.mask = CoastMask.build(w, c, survey);
+        // A cache refresh isn't a physical interruption. Disconnect only lost mouths.
+        if (j.previous != null) {
+            var prev = j.previous;
+            j.previous = null;
+            for (int i=prev.mouths.nextSetBit(0); i>=0; i=prev.mouths.nextSetBit(i+1)) {
+                if (j.mask.mouths.get(i) && prev.cliffs.get(i) == j.mask.cliffs.get(i)) continue;
+                var p = new BlockPos(j.pos.getStartX()+(i&15),w.getSeaLevel()-1,j.pos.getStartZ()+(i>>4));
+                falls.feed(w,p,false);
+                if (!prev.cliffs.get(i)) runoff.feed(p,false);
+            }
+        }
+        return true;
     }
     private void settle(Job j, int target) {
         j.settled = j.goal = target; j.cursor = 0; j.more = false;
@@ -173,8 +226,11 @@ public final class TideScheduler {
         var cp = c.getPos();
         var pos = new BlockPos(cp.getStartX() + (index & 15), w.getSeaLevel(), cp.getStartZ() + (index >> 4));
         writing = true;
-        try { return TideColumns.apply(w, c, pos, m.distance[index], target, prime, !prime && lastTarget == 0); }
-        finally { writing = false; }
+        try {
+            if (m.mouths.get(index))
+                return TideColumns.inlet(w,c,pos,m.distance[index],target,prime,lastTarget == 0,runoff,m.cliffs.get(index),falls);
+            return TideColumns.apply(w, c, pos, m.distance[index], target, prime, !prime && lastTarget == 0);
+        } finally { writing = false; }
     }
     private boolean hasLiveNeighbor(ChunkPos pos) {
         for (var dir : net.minecraft.util.math.Direction.Type.HORIZONTAL) {
@@ -201,12 +257,17 @@ public final class TideScheduler {
             return;
         }
         if (primeWrites + m.order.length > primeLimit || primeChecks + m.order.length > primeLimit*2) return;
+        boolean more = false;
         for (int i : m.order) {
             primeChecks++;
-            if ((apply(w,c,m,i,target,true) & TideColumns.CHANGED) != 0) primeWrites++;
+            int flags = apply(w,c,m,i,target,true);
+            if ((flags & TideColumns.CHANGED) != 0) primeWrites++;
+            more |= (flags & TideColumns.MORE) != 0;
             if (m != j.mask) return; // external terrain edit during a block-change callback
         }
-        settle(j,target);
+        // A dry seam can defer an inlet. Do not mark a partial snapshot as settled.
+        if (more) { j.settled = -1; due.add(j); }
+        else settle(j,target);
     }
     public void beforeSend(ServerWorld w, WorldChunk c, ServerPlayerEntity recipient) {
         if (!applies(w)) return;
@@ -321,6 +382,14 @@ public final class TideScheduler {
         }
         // Reserve some background work even on a busy tick. Check elapsed time between chunks;
         // masks, initial snapshots and vanilla setBlockState are never bypassed to hit a quota.
+        // Reserve part of the shared write budget for spill, pool and waterfall work.
+        writing = true;
+        try {
+            var mode = TideMode.of(w);
+            boolean purge = mode.mode() == TideMode.Mode.LOW;
+            liveWrites += falls.tick(w,lastTarget == 0,purge,Math.max(0,Math.min(purge ? 64 : 12,writeLimit-liveWrites)));
+            liveWrites += runoff.tick(w,lastTarget == 0,purge,Math.max(0,Math.min(48,writeLimit-liveWrites)));
+        } finally { writing = false; }
         int floor = Math.max(LIVE_WRITES,liveWrites+64);
         int checkFloor = Math.max(LIVE_CHECKS,liveChecks+256);
         int attempts = Math.min(64,due.size());

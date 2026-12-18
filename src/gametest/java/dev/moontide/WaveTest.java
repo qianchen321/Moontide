@@ -11,7 +11,7 @@ import net.minecraft.util.math.BlockPos;
 /** Use the real END_WORLD_TICK queue. Both the fast lane and the far corners are observable. */
 public final class WaveTest implements FabricGameTest {
     private static final int WIDTH = 128, LENGTH = 64;
-    private boolean checkedArrival;
+    private boolean checkedArrival, checkedEdit;
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "lunar_clock")
     public void lunarCycle(TestContext t) {
@@ -59,7 +59,7 @@ public final class WaveTest implements FabricGameTest {
         for (int z=0;z<LENGTH;z++) for (int x=0;x<WIDTH;x++) {
             var pos = corner.add(x,0,z);
             LoadTest.clearSky(w,pos);
-            w.setBlockState(pos.down(),Blocks.WATER.getDefaultState(),flags);
+            LoadTest.freshSea(w,pos.down(),flags);
             w.setBlockState(pos,Blocks.AIR.getDefaultState(),flags);
         }
         var a = t.createMockCreativeServerPlayerInWorld();
@@ -92,7 +92,25 @@ public final class WaveTest implements FabricGameTest {
             previous[i] = (byte)depth;
             min = Math.min(min,depth); max = Math.max(max,depth);
         }
-        t.assertTrue(max-min <= 1,"Visible spread "+min+".."+max+" at leg "+leg+", tick "+ticks);
+        if (max-min > 1) {
+            int i=0, count=0;
+            for (int n=0; n<previous.length; n++) if (previous[n] == min) { i=n; count++; }
+            var last = corner.add(i%WIDTH,0,i/WIDTH);
+            var mask = CoastMask.build(w,w.getWorldChunk(last),null);
+            t.assertTrue(false,"Visible spread "+min+".."+max+" at leg "+leg+", tick "+ticks+", low cells="+count+
+                    " last="+last+" distance="+mask.distance[(last.getZ()&15)*16+(last.getX()&15)]+" below="+w.getBlockState(last.down())+
+                    " owned="+TideScheduler.INSTANCE.managedWater(last.down()));
+        }
+        if (leg == 0 && !checkedEdit && min >= 2 && min != max) {
+            // Rebuild coastal masks halfway through a visible sweep without changing
+            // the 128x64 water surface itself. Unfinished chunks still owe this step.
+            checkedEdit = true;
+            for (int x=0; x<WIDTH; x+=16) for (int z=0; z<LENGTH; z+=16) {
+                var roof = corner.add(x+8,1,z+8);
+                w.setBlockState(roof,Blocks.GLASS.getDefaultState(),Block.FORCE_STATE | Block.NOTIFY_LISTENERS);
+                w.setBlockState(roof,Blocks.AIR.getDefaultState(),Block.FORCE_STATE | Block.NOTIFY_LISTENERS);
+            }
+        }
         if (leg == 0 && !checkedArrival && min >= 4) {
             var ahead = corner.add(WIDTH+40,0,8);
             LoadTest.clearSky(w,ahead);

@@ -27,21 +27,24 @@ final class TideMode extends PersistentState {
     void set(Mode value) { mode = value; markDirty(); }
     void setDepth(int depth) { fixedDepth = Math.clamp(depth, 0, TideWater.STEPS); set(Mode.FIXED); }
     // Vanilla phase 0 is full, 4 is new; both produce spring tides.
-    private static int naturalTarget(ServerWorld world) {
-        int peak = switch (world.getMoonPhase()) {
+    static final int PERIOD = 12000;
+    static int peak(int moon) {
+        return switch (moon) {
             case 0, 4 -> TideWater.STEPS;
             case 2, 6 -> TideWater.STEPS / 2;
             default -> TideWater.STEPS * 3 / 4;
         };
-        long tick = Math.floorMod(world.getTimeOfDay(), 12000L);
-        return (int)Math.round(peak * 0.5 * (1 - Math.cos(tick * (2 * Math.PI / 12000))));
+    }
+    static int naturalTarget(int moon, long time) {
+        int tick = Math.floorMod(time, PERIOD);
+        return (int)Math.round(peak(moon) * 0.5 * (1 - Math.cos(tick * (2 * Math.PI / PERIOD))));
     }
     int target(ServerWorld world) {
         return switch (mode) {
             case LOW -> 0;
             case HIGH -> TideWater.STEPS;
             case FIXED -> fixedDepth;
-            case AUTO -> naturalTarget(world);
+            case AUTO -> naturalTarget(world.getMoonPhase(), world.getTimeOfDay());
         };
     }
     @Override public NbtCompound writeNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup lookup) {

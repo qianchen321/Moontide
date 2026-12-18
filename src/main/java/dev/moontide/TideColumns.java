@@ -30,6 +30,43 @@ final class TideColumns {
         return false;
     }
 
+    static boolean touchesWater(ServerWorld w, WorldChunk c, BlockPos p) {
+        return higherNeighbor(w,c,p,0);
+    }
+
+    // If a hole opens straight into the original ocean, its source supplies the
+    // whole column itself. Never turn that existing stream into one of our pools.
+    private static boolean oceanContact(ServerWorld w, WorldChunk c, BlockPos lip) {
+        for (var dir : net.minecraft.util.math.Direction.Type.HORIZONTAL) {
+            var p = lip.offset(dir);
+            int x = p.getX() >> 4, z = p.getZ() >> 4;
+            var side = x == c.getPos().x && z == c.getPos().z ? c : w.getChunkManager().getWorldChunk(x,z);
+            if (side != null && SurfaceSurvey.isSurface(side.getBlockState(p)) && !TideScheduler.INSTANCE.managedWater(p)) return true;
+        }
+        return false;
+    }
+
+    // A path in a mask predicts reach, but only water physically touching the lip can spill.
+    // In particular a new chunk snapshot is never permission to pre-fill the ground below it.
+    static int inlet(ServerWorld w, WorldChunk c, BlockPos pos, int distance, int target,
+                     boolean prime, boolean drainOnly, TideRunoff runoff, boolean cliff, TideFalls falls) {
+        boolean needsFeed = !drainOnly && distance <= target;
+        boolean touching = needsFeed && higherNeighbor(w,c,pos,0);
+        boolean tidal = touching && !oceanContact(w,c,pos.down());
+        if (cliff) {
+            falls.feed(w,pos.down(),tidal);
+            int flags = apply(w,c,pos,CoastMask.DRY,0,prime,true);
+            return needsFeed && !touching ? flags | MORE : flags;
+        }
+        boolean wet = c.getBlockState(pos).isOf(TideWater.BLOCK);
+        int flags = apply(w,c,pos,distance,target,prime && touching,drainOnly);
+        boolean spill = distance == target;
+        boolean reached = touching && (wet || spill);
+        falls.feed(w,pos.down(),reached && tidal);
+        runoff.feed(pos.down(),reached && tidal);
+        return needsFeed && !reached ? flags | MORE : flags;
+    }
+
     /** Recheck washability at write time; a cached path is not permission to destroy a newly placed block. */
     static int apply(ServerWorld w, WorldChunk c, BlockPos pos, int distance, int target, boolean prime, boolean drainOnly) {
         var old = c.getBlockState(pos);
@@ -41,9 +78,8 @@ final class TideColumns {
         if (drainOnly && current < desired) return MORE;
         boolean wash = !ours && !old.isOf(Blocks.AIR);
         if (wash && (desired == 0 || !Washable.test(c,pos,old))) return 0;
-        // Already visible shores grow from real neighboring water, not from the order of chunk scans.
-        // Unseen chunks use the precomputed four-way flood paths directly for the initial snapshot.
-        if (!prime && !ours && desired > 0 && distance > 0 && !higherNeighbor(w,c,pos,0)) return MORE;
+        // A snapshot can set the depth, but cannot jump a dry chunk seam to seed a new front.
+        if (!ours && desired > 0 && distance > 0 && !higherNeighbor(w,c,pos,0)) return MORE;
         // A disconnected cell (e.g. a new roof or levee) must drain even next to a permanent high tide.
         if (!prime && current > desired && distance < CoastMask.DRY && higherNeighbor(w,c,pos,current)) return MORE;
         int next = prime ? desired : current + Integer.signum(desired - current);
@@ -52,14 +88,20 @@ final class TideColumns {
                 .with(TideWater.DEPTH, next);
         // Let redstone and the upper half of plants react on actual washout only. Never drop a
         // second copy on ebb or on depth changes. Normal loot rules (including doTileDrops) apply.
-        if (!w.setBlockState(pos, replacement, wash ? Block.NOTIFY_ALL : FLAGS)) return 0;
+        if (!write(w, c, pos, replacement, wash, prime)) return 0;
         if (wash) Block.dropStacks(old, w, pos);
+        return CHANGED | (next != desired ? MORE : 0);
+    }
+
+    static boolean write(ServerWorld w, WorldChunk c, BlockPos pos, net.minecraft.block.BlockState replacement,
+                                 boolean wash, boolean prime) {
+        if (!w.setBlockState(pos, replacement, wash ? Block.NOTIFY_ALL : FLAGS)) return false;
         // Vanilla only notifies listeners for BLOCK_TICKING chunks. View distance can exceed
         // simulation distance: still notify watchers of a live change in a FULL, non-ticking chunk.
         var type = c.getLevelType();
         if (!prime && type != null && !type.isAfter(net.minecraft.server.world.ChunkLevelType.BLOCK_TICKING))
             w.getChunkManager().markForUpdate(pos);
-        return CHANGED | (next != desired ? MORE : 0);
+        return true;
     }
     private TideColumns() { }
 }

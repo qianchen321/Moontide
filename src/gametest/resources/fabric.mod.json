@@ -4,5 +4,5 @@
   "version": "1.0.0",
   "name": "MoonTide integration tests",
   "license": "All-Rights-Reserved",
-  "entrypoints": { "fabric-gametest": ["dev.moontide.CoastTest", "dev.moontide.EbbTest", "dev.moontide.LoadTest", "dev.moontide.WaveTest"] }
+  "entrypoints": { "fabric-gametest": ["dev.moontide.CoastTest", "dev.moontide.EbbTest", "dev.moontide.LoadTest", "dev.moontide.WaveTest", "dev.moontide.ForecastTest", "dev.moontide.PlantingTest", "dev.moontide.BeachPitTest", "dev.moontide.RunoffTest"] }
 }

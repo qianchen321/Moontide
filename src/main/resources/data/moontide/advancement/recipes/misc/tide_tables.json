@@ -1,0 +1,15 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_heart": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": { "items": [{ "items": "minecraft:heart_of_the_sea" }] }
+    },
+    "has_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": { "recipe": "moontide:tide_tables" }
+    }
+  },
+  "requirements": [["has_heart", "has_recipe"]],
+  "rewards": { "recipes": ["moontide:tide_tables"] }
+}

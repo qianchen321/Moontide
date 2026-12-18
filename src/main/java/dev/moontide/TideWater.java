@@ -1,6 +1,11 @@
 package dev.moontide;
 
+import java.util.Optional;
 import net.minecraft.block.*;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.ItemStack;
+import net.minecraft.sound.SoundEvent;
+import net.minecraft.world.WorldAccess;
 import net.minecraft.fluid.Fluid;
 import net.minecraft.fluid.FluidState;
 import net.minecraft.fluid.Fluids;
@@ -40,7 +45,19 @@ public final class TideWater {
                 || (b == FLUID && (a == Fluids.WATER || a == Fluids.FLOWING_WATER));
     }
 
-    private static final class TideBlock extends Block {
+    private static final class TideBlock extends Block implements FluidDrainable {
+        // Use the vanilla bucket interaction (permissions, sound, inventory and statistics).
+        // A layer of surface tide or a sloping stream is not a bucketful of standing water.
+        @Override public ItemStack tryDrainFluid(PlayerEntity player, WorldAccess world, BlockPos pos, BlockState state) {
+            if (!state.isOf(this) || state.get(DEPTH) != STEPS || world.getBlockState(pos) != state) return ItemStack.EMPTY;
+            if (!world.setBlockState(pos, Blocks.AIR.getDefaultState(), Block.NOTIFY_ALL | Block.REDRAW_ON_MAIN_THREAD))
+                return ItemStack.EMPTY;
+            return Items.WATER_BUCKET.getDefaultStack();
+        }
+        @Override public Optional<SoundEvent> getBucketFillSound() {
+            return Fluids.WATER.getBucketFillSound();
+        }
+
         TideBlock(Settings settings) {
             super(settings);
             // Only depth belongs in a chunk palette. Path distances live in the in-memory coast mask.

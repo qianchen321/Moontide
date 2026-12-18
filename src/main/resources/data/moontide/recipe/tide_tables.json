@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    { "item": "minecraft:book" },
+    { "item": "minecraft:heart_of_the_sea" }
+  ],
+  "result": { "id": "moontide:tide_tables", "count": 1 }
+}

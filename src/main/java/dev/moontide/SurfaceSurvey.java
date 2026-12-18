@@ -47,7 +47,7 @@ final class SurfaceSurvey {
             if (c.sampleHeightmap(Heightmap.Type.WORLD_SURFACE,x,z) > y) continue;
             var top = c.getBlockState(p.set(x,y,z));
             if (!top.isAir() && !top.isOf(TideWater.BLOCK)) continue;
-            if (isSurface(c.getBlockState(p.set(x,y-1,z)))) wet.set(i);
+            if (isSurface(c.getBlockState(p.set(x,y-1,z))) && !TideScheduler.INSTANCE.managedWater(p)) wet.set(i);
         }
         return wet;
     }

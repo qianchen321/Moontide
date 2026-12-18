@@ -35,6 +35,8 @@
 !/src/main/resources/moontide.*.mixins.json
 !/src/main/resources/assets/moontide/**/*.json
 !/src/main/resources/data/minecraft/tags/fluid/*.json
+!/src/main/resources/data/moontide/recipe/tide_tables.json
+!/src/main/resources/data/moontide/advancement/recipes/misc/tide_tables.json
 
 # Reproducible test code only. No test worlds, results or captures.
 !/src/gametest/

@@ -94,7 +94,7 @@ public final class LoadTest implements FabricGameTest {
             var p = corner.add(x,0,z);
             // Batches share a world. Clear roofs left by earlier farm/roof fixtures.
             clearSky(world,p);
-            world.setBlockState(p.down(),Blocks.WATER.getDefaultState(),flags);
+            freshSea(world,p.down(),flags);
             world.setBlockState(p,water,flags);
         }
         var player = t.createMockCreativeServerPlayerInWorld();
@@ -105,6 +105,13 @@ public final class LoadTest implements FabricGameTest {
             scheduler.beforeSend(world,world.getWorldChunk(corner.add(x,0,z)),player);
         mode.setDepth(9);
         awaitStep(t,corner,player,strict,0);
+    }
+
+    // Writing WATER over an existing WATER source is a no-op. Explicitly replace
+    // any pool from an earlier batch so this fixture really is all original ocean.
+    static void freshSea(net.minecraft.server.world.ServerWorld world, BlockPos floor, int flags) {
+        if (world.getBlockState(floor).isOf(Blocks.WATER)) world.setBlockState(floor,Blocks.AIR.getDefaultState(),flags);
+        world.setBlockState(floor,Blocks.WATER.getDefaultState(),flags);
     }
 
     static void clearSky(net.minecraft.server.world.ServerWorld world, BlockPos p) {
@@ -124,6 +131,8 @@ public final class LoadTest implements FabricGameTest {
             if (!state.isOf(TideWater.BLOCK)) t.assertTrue(false,"No holes during visible one-step rise: " +
                     p + " state=" + state + " elapsed=" + elapsed + " " + TideScheduler.INSTANCE.stats());
             if (state.get(TideWater.DEPTH) != 9) {
+                if (elapsed > 760) t.assertTrue(false,"No progress at "+p+" state="+state+" below="+world.getBlockState(p.down())
+                        +" owned="+TideScheduler.INSTANCE.managedWater(p.down())+" "+TideScheduler.INSTANCE.stats());
                 t.waitAndRun(1, () -> awaitStep(t,corner,player,strict,elapsed+1));
                 return;
             }
